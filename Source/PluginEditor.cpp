@@ -48,11 +48,23 @@ ResonanzCompEditor::ResonanzCompEditor (ResonanzCompProcessor& p) : AudioProcess
     safety.setColour (juce::ComboBox::outlineColourId, col::liquid2);
     addAndMakeVisible (safety);
     safetyAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (p.apvts, "safety", safety);
+    for (int i = 0; i < p.getNumPrograms(); ++i) presetBox.addItem (p.getProgramName (i), i + 1);
+    presetBox.setColour (juce::ComboBox::backgroundColourId, col::bg1);
+    presetBox.setColour (juce::ComboBox::textColourId, col::liquid);
+    presetBox.setColour (juce::ComboBox::outlineColourId, col::liquid2);
+    presetBox.setSelectedId (p.getCurrentProgram() + 1, juce::dontSendNotification);
+    presetBox.onChange = [this] { const int id = presetBox.getSelectedId(); if (id > 0) proc.setCurrentProgram (id - 1); };
+    proc.onProgramChanged = [this]
+    {
+        juce::Component::SafePointer<ResonanzCompEditor> sp (this);
+        juce::MessageManager::callAsync ([sp] { if (sp) sp->presetBox.setSelectedId (sp->proc.getCurrentProgram() + 1, juce::dontSendNotification); });
+    };
+    addAndMakeVisible (presetBox);
     setSize (820, 480);
     startTimerHz (30);
 }
 
-ResonanzCompEditor::~ResonanzCompEditor() { for (auto& k : knobs) k.s.setLookAndFeel (nullptr); }
+ResonanzCompEditor::~ResonanzCompEditor() { proc.onProgramChanged = nullptr; for (auto& k : knobs) k.s.setLookAndFeel (nullptr); }
 
 void ResonanzCompEditor::timerCallback()
 {
@@ -80,7 +92,7 @@ void ResonanzCompEditor::paint (juce::Graphics& g)
 
     g.setColour (col::liquid);
     g.setFont (juce::FontOptions (30.0f, juce::Font::bold));
-    g.drawText ("RESONANZ COMP", 28, 18, 400, 36, juce::Justification::centredLeft);
+    g.drawText ("RESONANZ COMP", 28, 18, 380, 36, juce::Justification::centredLeft);
     g.setColour (col::text.withAlpha (0.6f));
     g.setFont (juce::FontOptions (12.0f));
     g.drawText ("PHYSICAL MODELING OPTO COMPRESSOR", 30, 52, 400, 16, juce::Justification::centredLeft);
@@ -116,4 +128,5 @@ void ResonanzCompEditor::resized()
         knobs[(size_t) i].s.setBounds (r);
     }
     safety.setBounds (680, 26, 110, 22);
+    presetBox.setBounds (420, 26, 160, 22);
 }

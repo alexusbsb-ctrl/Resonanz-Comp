@@ -20,7 +20,7 @@ private:
     LiquidLookAndFeel lnf;
     struct Knob { juce::Slider s; juce::Label l; std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> a; };
     std::array<Knob, 10> knobs;
-    juce::ComboBox safety;
+    juce::ComboBox safety, presetBox;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> safetyAtt;
     float gr = 0, out = 0, clip = 0, phase = 0;
 };

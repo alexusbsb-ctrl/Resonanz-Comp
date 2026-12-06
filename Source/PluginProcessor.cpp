@@ -95,15 +95,67 @@ void ResonanzCompProcessor::processBlock (juce::AudioBuffer<float>& buf, juce::M
     grMeter.store (maxGr); outMeter.store (peak); clipMeter.store (clipped);
 }
 
+// ---------------- Presets ----------------
+namespace
+{
+    struct Preset { const char* name; float threshold, ratio, attack, release, knee, drive, makeup, mix, ceiling, output; int safety; };
+    //                name          thr    ratio  att    rel    knee  drive  mkup  mix    ceil   out  safety
+    const Preset presets[] = {
+        { "Default (Flat)", 0.0f,  1.0f, 10.0f, 150.0f, 0.0f, 0.00f, 0.0f, 100.0f, -0.3f, 0.0f, 0 },
+        { "Voz",          -20.0f,  3.5f,  8.0f, 120.0f, 8.0f, 0.25f, 5.0f, 100.0f, -0.5f, 0.0f, 0 },
+        { "Violao",       -18.0f,  2.5f, 15.0f, 180.0f,10.0f, 0.15f, 3.0f,  90.0f, -0.5f, 0.0f, 0 },
+        { "Guitarra",     -22.0f,  4.0f,  5.0f, 100.0f, 6.0f, 0.40f, 5.0f, 100.0f, -0.5f, 0.0f, 0 },
+        { "Baixo",        -20.0f,  5.0f, 20.0f, 200.0f, 6.0f, 0.35f, 6.0f, 100.0f, -0.5f, 0.0f, 0 },
+        { "Bateria",      -24.0f,  6.0f,  3.0f,  80.0f, 4.0f, 0.30f, 6.0f,  60.0f, -0.3f, 0.0f, 1 },
+        { "Sopros",       -18.0f,  3.0f, 12.0f, 160.0f, 9.0f, 0.20f, 3.5f, 100.0f, -0.5f, 0.0f, 0 },
+        { "Violinos",     -16.0f,  2.0f, 25.0f, 300.0f,12.0f, 0.10f, 2.5f,  85.0f, -0.5f, 0.0f, 0 },
+        { "Percussao",    -22.0f,  5.0f,  2.0f,  70.0f, 4.0f, 0.25f, 5.0f,  70.0f, -0.3f, 0.0f, 1 },
+        { "Sanfona",      -18.0f,  3.0f, 15.0f, 200.0f,10.0f, 0.15f, 3.0f, 100.0f, -0.5f, 0.0f, 0 },
+        { "Teclado",      -18.0f,  2.5f, 12.0f, 180.0f,10.0f, 0.15f, 3.0f,  90.0f, -0.5f, 0.0f, 0 },
+    };
+    constexpr int numPresets = (int) (sizeof (presets) / sizeof (presets[0]));
+}
+
+int ResonanzCompProcessor::getNumPrograms() { return numPresets; }
+const juce::String ResonanzCompProcessor::getProgramName (int i)
+{
+    return juce::isPositiveAndBelow (i, numPresets) ? juce::String (presets[i].name) : juce::String();
+}
+
+void ResonanzCompProcessor::setCurrentProgram (int i)
+{
+    if (! juce::isPositiveAndBelow (i, numPresets)) return;
+    currentProgram = i;
+    const auto& pr = presets[i];
+    auto set = [this] (const char* id, float v)
+    {
+        if (auto* prm = apvts.getParameter (id))
+            prm->setValueNotifyingHost (prm->convertTo0to1 (v));
+    };
+    set ("threshold", pr.threshold); set ("ratio", pr.ratio); set ("attack", pr.attack);
+    set ("release", pr.release);     set ("knee", pr.knee);   set ("drive", pr.drive);
+    set ("makeup", pr.makeup);       set ("mix", pr.mix);     set ("ceiling", pr.ceiling);
+    set ("output", pr.output);       set ("safety", (float) pr.safety);
+    if (onProgramChanged) onProgramChanged();
+}
+
 juce::AudioProcessorEditor* ResonanzCompProcessor::createEditor() { return new ResonanzCompEditor (*this); }
 
 void ResonanzCompProcessor::getStateInformation (juce::MemoryBlock& d)
 {
-    if (auto xml = apvts.copyState().createXml()) copyXmlToBinary (*xml, d);
+    auto state = apvts.copyState();
+    state.setProperty ("program", currentProgram, nullptr);
+    if (auto xml = state.createXml()) copyXmlToBinary (*xml, d);
 }
 void ResonanzCompProcessor::setStateInformation (const void* data, int size)
 {
-    if (auto xml = getXmlFromBinary (data, size)) apvts.replaceState (juce::ValueTree::fromXml (*xml));
+    if (auto xml = getXmlFromBinary (data, size))
+    {
+        auto state = juce::ValueTree::fromXml (*xml);
+        currentProgram = juce::jlimit (0, numPresets - 1, (int) state.getProperty ("program", 0));
+        apvts.replaceState (state);
+        if (onProgramChanged) onProgramChanged();
+    }
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new ResonanzCompProcessor(); }
